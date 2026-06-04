@@ -7,6 +7,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/controls/TransformControls.js"></script>
     <style>
         ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: #f1f5f9; }
@@ -20,14 +21,14 @@
     <header class="bg-white/80 backdrop-blur border-b border-slate-200/80 px-6 py-4 flex justify-between items-center shadow-sm z-10">
         <div>
             <h1 class="text-lg font-semibold text-slate-800 tracking-tight">Hệ Thống Tính Toán Thời Gian Cắt</h1>
-            <p class="text-xs text-slate-400 mt-0.5">Hỗ trợ import nhiều model và tính toán biên dạng tổng hợp</p>
+            <p class="text-xs text-slate-400 mt-0.5">Chế độ đa phôi đồng thời & Sắp xếp vị trí đồ gá trực quan</p>
         </div>
         <div class="flex items-center gap-3">
             <button id="clear-canvas-btn" class="bg-white hover:bg-rose-50 text-rose-600 px-4 py-2 rounded-xl transition border border-slate-200 font-medium text-sm shadow-sm hidden">
-                🗑️ Xóa hết Model
+                🗑️ Làm sạch không gian
             </button>
             <label class="bg-indigo-50 hover:bg-indigo-100 text-indigo-600 px-4 py-2 rounded-xl cursor-pointer transition-all border border-indigo-100 font-medium text-sm shadow-sm flex items-center gap-2">
-                <span>📥 Import File STEP</span>
+                <span>📥 Import Thêm Tệp STEP</span>
                 <input type="file" id="file-input" multiple class="hidden" accept=".step,.stp">
             </label>
         </div>
@@ -36,12 +37,44 @@
     <div class="flex-1 flex overflow-hidden">
         <div id="viewport-container" class="flex-1 relative group">
             <div id="canvas-holder" class="w-full h-full"></div>
-            <div class="absolute bottom-4 left-4 bg-white/70 backdrop-blur-md px-3 py-2 rounded-xl text-xs text-slate-500 pointer-events-none shadow-sm border border-slate-200/50">
-                <span class="font-medium text-slate-700">Thao tác chuột:</span> Chuột trái = Xoay | Chuột phải = Di chuyển (Pan) | Cuộn = Zoom
+            <div class="absolute bottom-4 left-4 bg-white/70 backdrop-blur-md px-3 py-2 rounded-xl text-xs text-slate-500 pointer-events-none shadow-sm border border-slate-200/50 space-y-0.5">
+                <div><span class="font-medium text-slate-700">Thao tác:</span> Chuột trái = Xoay | Chuột phải = Di chuyển sàn | Cuộn = Zoom</div>
+                <div id="mode-tip" class="text-indigo-600 font-medium">Bấm chuột trái lên các cạnh phôi để nạp biên dạng cắt...</div>
             </div>
         </div>
 
-        <aside class="w-96 bg-white border-l border-slate-200 p-6 flex flex-col gap-6 overflow-y-auto shadow-sm">
+        <aside class="w-96 bg-white border-l border-slate-200 p-6 flex flex-col gap-5 overflow-y-auto shadow-sm">
+            
+            <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Chế độ tương tác chuột:</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button id="mode-select-btn" class="bg-indigo-600 text-white px-3 py-2.5 rounded-lg text-xs font-medium border border-indigo-600 transition shadow-sm flex justify-center items-center gap-1">
+                            📍 Chọn cạnh cắt
+                        </button>
+                        <button id="mode-move-btn" class="bg-white hover:bg-slate-100 text-slate-600 px-3 py-2.5 rounded-lg text-xs font-medium border border-slate-200 transition flex justify-center items-center gap-1">
+                            🎮 Sắp xếp phôi
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="h-px bg-slate-200/80"></div>
+                
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Chế độ hiển thị mô hình:</label>
+                    <div class="flex items-center justify-between">
+                        <label class="flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer">
+                            <input type="checkbox" id="toggle-solid" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4">
+                            <span>Khối đặc (Solid)</span>
+                        </label>
+                        <label class="flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer">
+                            <input type="checkbox" id="toggle-wireframe" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4">
+                            <span>Đường biên (Wire)</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
             <div class="bg-slate-50/80 p-4 rounded-xl border border-slate-200/60">
                 <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Tốc độ cắt công nghệ ($v_c$):</label>
                 <div class="relative rounded-md shadow-sm">
@@ -50,12 +83,12 @@
                 </div>
             </div>
 
-            <div class="flex-1 flex flex-col min-h-[250px]">
+            <div class="flex-1 flex flex-col min-h-[200px]">
                 <div class="flex justify-between items-center mb-2.5">
                     <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Đường cắt đã chọn</h3>
                     <button id="clear-btn" class="text-xs text-rose-500 hover:text-rose-600 hover:underline font-medium transition">Xóa chọn</button>
                 </div>
-                <div id="edge-list" class="flex-1 border border-slate-200/80 rounded-xl overflow-y-auto p-3 bg-slate-50/50 space-y-2 max-h-[400px]">
+                <div id="edge-list" class="flex-1 border border-slate-200/80 rounded-xl overflow-y-auto p-3 bg-slate-50/50 space-y-2 max-h-[300px]">
                     <p class="text-sm text-slate-400 text-center py-8">Click vào các cạnh trên mô hình 3D để chọn biên dạng cắt...</p>
                 </div>
             </div>
@@ -78,47 +111,56 @@
         const container = document.getElementById('canvas-holder');
         const scene = new THREE.Scene();
 
-        // CẢI TIẾN 1: Mở rộng cực đại clipping plane (từ 0.1mm đến 2,000,000mm) để chống mất nét khi zoom xa/gần
-        const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 2000000);
-        camera.position.set(300, 300, 400);
+        // Cấu hình không gian bao quát cực lớn chống lỗi clipping mặt phẳng gần xa khi zoom
+        const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 3000000);
+        camera.position.set(400, 400, 500);
 
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setSize(container.clientWidth, container.clientHeight);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         container.appendChild(renderer.domElement);
 
-        // Ánh sáng ổn định
-        const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+        // Chiếu sáng phức hợp đa hướng để làm nổi khối mô hình đặc (Solid 3D View)
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
         scene.add(ambientLight);
-        const dirLight = new THREE.DirectionalLight(0xffffff, 0.4);
-        dirLight.position.set(500, 1000, 700);
-        scene.add(dirLight);
+        const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.6);
+        dirLight1.position.set(2000, 4000, 3000);
+        scene.add(dirLight1);
+        const dirLight2 = new THREE.DirectionalLight(0xffffff, 0.3);
+        dirLight2.position.set(-2000, -4000, -3000);
+        scene.add(dirLight2);
 
-        // Lưới thế giới (Grid World) - Kích thước rộng 10 mét, mỗi ô vuông 100mm
+        // Grid thế giới rộng 10 mét, mỗi ô vuông lớn đại diện cho 100mm thực tế máy cắt
         const gridHelper = new THREE.GridHelper(10000, 100, 0xcbd5e1, 0xe2e8f0);
-        gridHelper.position.y = -0.5; // Đặt hơi thấp xuống dưới để tránh đè nét vẽ cấu kiện
+        gridHelper.position.y = -0.5; 
         scene.add(gridHelper);
 
         const controls = new THREE.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.05;
-        // Cho phép zoom tự do không giới hạn khoảng cách camera
-        controls.minDistance = 1;
-        controls.maxDistance = 1000000;
 
-        // CẢI TIẾN 2: Tạo một nhóm chứa riêng các Model (Tránh tính toán nhầm kích thước lưới grid)
+        // Tạo công cụ Gizmo dịch chuyển mô hình
+        const transformControls = new THREE.TransformControls(camera, renderer.domElement);
+        scene.add(transformControls);
+        // Tắt tạm thời OrbitControls khi đang kéo chuột vào mũi tên dịch chuyển để tránh xung đột hướng nhìn
+        transformControls.addEventListener('dragging-changed', (e) => {
+            controls.enabled = !e.value;
+        });
+
+        // Nhóm quản lý độc lập toàn bộ các mô hình nạp vào
         const modelGroup = new THREE.Group();
         scene.add(modelGroup);
 
         let allEdgesMap = {}; 
         let selectedEdges = new Set();
         let hoveredEdge = null;
+        let currentMode = 'select'; // hai chế độ hoạt động: 'select' hoặc 'move'
 
         const raycaster = new THREE.Raycaster();
-        raycaster.params.Line.threshold = 1.5; // Tăng nhẹ độ nhạy click chuột cho phôi lớn
+        raycaster.params.Line.threshold = 1.5; 
         const mouse = new THREE.Vector2();
 
-        // Xử lý upload đa file
+        // Tiếp nhận luồng nạp tệp đa cấu kiện
         document.getElementById('file-input').addEventListener('change', async (e) => {
             const files = e.target.files;
             if (files.length === 0) return;
@@ -134,42 +176,69 @@
                     const data = await response.json();
                     
                     if (data.success) {
-                        renderStepEdges(data.edges);
+                        renderStepModel(data.edges, data.mesh_vertices);
                     } else {
-                        alert(`Lỗi đọc file ${file.name}: ${data.error}`);
+                        alert(`Lỗi đọc tệp ${file.name}: ${data.error}`);
                     }
                 } catch (err) {
-                    alert("Không thể kết nối đến Backend Python.");
+                    alert("Mất kết nối đến trạm xử lý Python.");
                 }
             }
             e.target.value = '';
         });
 
-        // Đổ dữ liệu các đường cạnh vào nhóm đồ họa
-        function renderStepEdges(edges) {
+        // Đổ dữ liệu phân rã tệp lập thành nhóm thực thể riêng biệt
+        function renderStepModel(edges, meshVertices) {
+            const fileGroup = new THREE.Group(); 
+
+            const showSolid = document.getElementById('toggle-solid').checked;
+            const showWire = document.getElementById('toggle-wireframe').checked;
+
+            // Dựng khối bề mặt đặc (ĐÃ SỬA ĐỔI CHẤT LIỆU HIỂN THỊ)
+            if (meshVertices && meshVertices.length > 0) {
+                const meshGeometry = new THREE.BufferGeometry();
+                meshGeometry.setAttribute('position', new THREE.Float32BufferAttribute(meshVertices, 3));
+                meshGeometry.computeVertexNormals(); // Tính toán vector pháp tuyến phục vụ đổ bóng mặt phẳng
+
+                const meshMaterial = new THREE.MeshStandardMaterial({
+                    color: 0xdde2e5,        // Màu xám nhôm phôi công nghiệp sáng bóng
+                    roughness: 0.4,         // Độ nhám thấp giúp bề mặt phản xạ ánh sáng chân thực
+                    metalness: 0.3,         // Tăng một chút ánh kim loại cho khối phôi cứng cáp
+                    side: THREE.DoubleSide, // Vẽ cả mặt trong và mặt ngoài của phôi phẳng mỏng
+                    transparent: false,     // TẮT trong suốt để khối đặc hoàn toàn, không lộ đường biên bên trong
+                    wireframe: false        // Đảm bảo không bị ép hiển thị về dạng khung dây lưới
+                });
+                const solidMesh = new THREE.Mesh(meshGeometry, meshMaterial);
+                solidMesh.name = "solid_mesh";
+                solidMesh.visible = showSolid;
+                fileGroup.add(solidMesh);
+            }
+
+            // Dựng đường biên công nghệ dùng để click chọn tính thời gian
             edges.forEach(edge => {
                 const geometry = new THREE.BufferGeometry();
                 const positions = [];
                 edge.points.forEach(p => positions.push(p[0], p[1], p[2]));
                 geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
 
-                const material = new THREE.LineBasicMaterial({ color: 0x475569, linewidth: 2 });
+                // Đường biên mặc định sẽ có màu tối hơn màu phôi để nổi bật trên nền khối đặc
+                const material = new THREE.LineBasicMaterial({ color: 0x334155, linewidth: 2 });
                 const line = new THREE.Line(geometry, material);
                 
                 line.userData = { id: edge.id, length: edge.length };
+                line.name = "edge_line";
+                line.visible = showWire;
                 
-                // Thêm vào modelGroup thay vì thêm trực tiếp vào scene
-                modelGroup.add(line);
-
+                fileGroup.add(line);
                 allEdgesMap[edge.id] = { line: line, length: edge.length };
             });
+
+            modelGroup.add(fileGroup);
             autoFitCamera();
         }
 
-        // CẢI TIẾN 3: Căn tiêu cự chuẩn dựa TRÊN DUY NHẤT kích thước của nhóm Model (Bỏ qua kích thước của Grid)
         function autoFitCamera() {
             if (modelGroup.children.length === 0) return;
-
             const box = new THREE.Box3().setFromObject(modelGroup);
             const center = box.getCenter(new THREE.Vector3());
             const size = box.getSize(new THREE.Vector3());
@@ -177,7 +246,6 @@
             controls.target.copy(center);
             const maxDim = Math.max(size.x, size.y, size.z);
             
-            // Giữ khoảng cách tối ưu để bao quát toàn bộ các chi tiết được nạp vào
             camera.position.set(center.x + maxDim * 1.5, center.y + maxDim * 1.5, center.z + maxDim * 1.5);
             controls.update();
         }
@@ -189,14 +257,20 @@
             raycaster.setFromCamera(mouse, camera);
         }
 
-        // CẢI TIẾN 4: Chỉ dò chuột (Raycast) trên các đường line của Model, bỏ qua hoàn toàn lưới nền Grid để tăng hiệu năng
+        // Xử lý di chuột quét mục tiêu
         window.addEventListener('mousemove', (e) => {
             getMouseGroup(e);
-            const intersects = raycaster.intersectObjects(modelGroup.children);
 
-            if (intersects.length > 0) {
-                const hitLine = intersects[0].object;
-                if (hitLine.userData && hitLine.userData.id) {
+            if (currentMode === 'select') {
+                // Chỉ rà chuột bắt các đối tượng là đường biên
+                const activeLines = [];
+                modelGroup.traverse((child) => {
+                    if (child.name === "edge_line" && child.visible) activeLines.push(child);
+                });
+
+                const intersects = raycaster.intersectObjects(activeLines);
+                if (intersects.length > 0) {
+                    const hitLine = intersects[0].object;
                     container.style.cursor = 'pointer';
                     if (hoveredEdge && hoveredEdge !== hitLine && !selectedEdges.has(hoveredEdge.userData.id)) {
                         hoveredEdge.material.color.setHex(0x475569);
@@ -207,23 +281,46 @@
                     }
                     return;
                 }
-            }
-
-            container.style.cursor = 'default';
-            if (hoveredEdge && !selectedEdges.has(hoveredEdge.userData.id)) {
-                hoveredEdge.material.color.setHex(0x475569);
-                hoveredEdge = null;
+                container.style.cursor = 'default';
+                if (hoveredEdge && !selectedEdges.has(hoveredEdge.userData.id)) {
+                    hoveredEdge.material.color.setHex(0x475569);
+                    hoveredEdge = null;
+                }
+            } else {
+                // Chế độ di chuyển: Trỏ chuột đổi icon nếu nằm trên bất kỳ vùng phôi nào
+                const intersects = raycaster.intersectObjects(modelGroup.children, true);
+                container.style.cursor = intersects.length > 0 ? 'pointer' : 'default';
             }
         });
 
+        // Xử lý sự kiện click chuột trái
         window.addEventListener('click', (e) => {
             getMouseGroup(e);
-            const intersects = raycaster.intersectObjects(modelGroup.children);
 
-            if (intersects.length > 0) {
-                const hitLine = intersects[0].object;
-                if (hitLine.userData && hitLine.userData.id) {
-                    toggleEdgeSelection(hitLine.userData.id);
+            if (currentMode === 'select') {
+                const activeLines = [];
+                modelGroup.traverse((child) => {
+                    if (child.name === "edge_line" && child.visible) activeLines.push(child);
+                });
+
+                const intersects = raycaster.intersectObjects(activeLines);
+                if (intersects.length > 0) {
+                    const hitLine = intersects[0].object;
+                    if (hitLine.userData && hitLine.userData.id) {
+                        toggleEdgeSelection(hitLine.userData.id);
+                    }
+                }
+            } else if (currentMode === 'move') {
+                // Tìm kiếm gốc phôi để gán bộ định vị mũi tên
+                const intersects = raycaster.intersectObjects(modelGroup.children, true);
+                if (intersects.length > 0) {
+                    let obj = intersects[0].object;
+                    while (obj.parent && obj.parent !== modelGroup) {
+                        obj = obj.parent;
+                    }
+                    if (obj.parent === modelGroup) {
+                        transformControls.attach(obj);
+                    }
                 }
             }
         });
@@ -258,6 +355,7 @@
 
             let totalLength = 0;
             selectedEdges.forEach(id => {
+                if (!allEdgesMap[id]) return;
                 const len = allEdgesMap[id].length;
                 totalLength += len;
 
@@ -278,7 +376,45 @@
             document.getElementById('total-time').innerText = totalTimeMinutes.toFixed(2) + " phút";
         }
 
-        // Nút xóa các lựa chọn cạnh đang tính toán
+        // --- ĐIỀU HƯỚNG TÁC VỤ GIAO DIỆN MỚI ---
+        const btnSelect = document.getElementById('mode-select-btn');
+        const btnMove = document.getElementById('mode-move-btn');
+        const tipText = document.getElementById('mode-tip');
+
+        btnSelect.addEventListener('click', () => {
+            currentMode = 'select';
+            btnSelect.className = "bg-indigo-600 text-white px-3 py-2.5 rounded-lg text-xs font-medium border border-indigo-600 transition shadow-sm flex justify-center items-center gap-1";
+            btnMove.className = "bg-white hover:bg-slate-100 text-slate-600 px-3 py-2.5 rounded-lg text-xs font-medium border border-slate-200 transition flex justify-center items-center gap-1";
+            tipText.innerText = "Bấm chuột trái lên các cạnh phôi để nạp biên dạng cắt...";
+            tipText.className = "text-indigo-600 font-medium";
+            transformControls.detach(); // Ngắt mũi tên định vị khi thoát chế độ dời phôi
+        });
+
+        btnMove.addEventListener('click', () => {
+            currentMode = 'move';
+            btnMove.className = "bg-indigo-600 text-white px-3 py-2.5 rounded-lg text-xs font-medium border border-indigo-600 transition shadow-sm flex justify-center items-center gap-1";
+            btnSelect.className = "bg-white hover:bg-slate-100 text-slate-600 px-3 py-2.5 rounded-lg text-xs font-medium border border-slate-200 transition flex justify-center items-center gap-1";
+            tipText.innerText = "Click chọn phôi, sau đó dùng các mũi tên xanh/đỏ/vàng để kéo thả sắp xếp phôi.";
+            tipText.className = "text-amber-600 font-medium";
+        });
+
+        // Logic ẩn hiện tầng Khối đặc (Solid)
+        document.getElementById('toggle-solid').addEventListener('change', (e) => {
+            const visible = e.target.checked;
+            modelGroup.traverse((child) => {
+                if (child.name === "solid_mesh") child.visible = visible;
+            });
+        });
+
+        // Logic ẩn hiện tầng Đường nét khung (Wireframe)
+        document.getElementById('toggle-wireframe').addEventListener('change', (e) => {
+            const visible = e.target.checked;
+            modelGroup.traverse((child) => {
+                if (child.name === "edge_line") child.visible = visible;
+            });
+        });
+
+        // Reset danh sách chọn cạnh
         document.getElementById('clear-btn').addEventListener('click', () => {
             selectedEdges.forEach(id => {
                 if (allEdgesMap[id]) allEdgesMap[id].line.material.color.setHex(0x475569);
@@ -287,8 +423,9 @@
             updateCalculation();
         });
 
-        // Nút xóa sạch toàn bộ mô hình 3D để import cụm chi tiết mới
+        // Dọn sạch toàn bộ không gian làm việc
         document.getElementById('clear-canvas-btn').addEventListener('click', () => {
+            transformControls.detach();
             while(modelGroup.children.length > 0){ 
                 const obj = modelGroup.children[0];
                 modelGroup.remove(obj); 
