@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CAD Edge Selector & Cutting Time Calculator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        /* Tùy chỉnh thanh cuộn cho mượt mà, tiệp màu hệ thống */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        #viewport-container { background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%); }
+    </style>
+</head>
+<body class="h-screen flex flex-col text-slate-700 bg-slate-50 font-sans antialiased">
+
+    <header class="bg-white/80 backdrop-blur border-b border-slate-200/80 px-6 py-4 flex justify-between items-center shadow-sm z-10">
+        <div>
+            <h1 class="text-lg font-semibold text-slate-800 tracking-tight">Hệ Thống Tính Toán Thời Gian Cắt</h1>
+            <p class="text-xs text-slate-400 mt-0.5">Hỗ trợ đọc dữ liệu gốc từ file STEP (.stp, .step)</p>
+        </div>
+        <div class="flex items-center gap-3">
+            <label class="bg-indigo-50 hover:bg-indigo-100 text-indigo-600 px-4 py-2 rounded-xl cursor-pointer transition-all border border-indigo-100 font-medium text-sm shadow-sm flex items-center gap-2">
+                <span>📥 Import File STEP</span>
+                <input type="file" id="file-input" multiple class="hidden" accept=".step,.stp">
+            </label>
+        </div>
+    </header>
+
+    <div class="flex-1 flex overflow-hidden">
+        
+        <div id="viewport-container" class="flex-1 relative group">
+            <div id="canvas-holder" class="w-full h-full"></div>
+            <div class="absolute bottom-4 left-4 bg-white/70 backdrop-blur-md px-3 py-2 rounded-xl text-xs text-slate-500 pointer-events-none shadow-sm border border-slate-200/50 transition-opacity group-hover:opacity-100">
+                <span class="font-medium text-slate-700">Thao tác chuột:</span> Chuột trái = Xoay | Chuột phải = Di chuyển (Pan) | Cuộn = Zoom
+            </div>
+        </div>
+
+        <aside class="w-96 bg-white border-l border-slate-200 p-6 flex flex-col gap-6 overflow-y-auto shadow-sm">
+            
+            <div class="bg-slate-50/80 p-4 rounded-xl border border-slate-200/60">
+                <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Tốc độ cắt công nghệ ($v_c$):</label>
+                <div class="relative rounded-md shadow-sm">
+                    <input type="number" id="speed-input" value="1.5" step="0.1" min="0.01" class="w-full bg-white border border-slate-200 rounded-lg pl-3 pr-20 py-2.5 text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
+                    <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400 font-medium text-xs">m/min</div>
+                </div>
+            </div>
+
+            <div class="flex-1 flex flex-col min-h-[250px]">
+                <div class="flex justify-between items-center mb-2.5">
+                    <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Đường cắt đã chọn</h3>
+                    <button id="clear-btn" class="text-xs text-rose-500 hover:text-rose-600 hover:underline font-medium transition">Xóa tất cả</button>
+                </div>
+                <div id="edge-list" class="flex-1 border border-slate-200/80 rounded-xl overflow-y-auto p-3 bg-slate-50/50 space-y-2 max-h-[400px]">
+                    <p class="text-sm text-slate-400 text-center py-8">Click vào các cạnh trên mô hình 3D để chọn biên dạng cắt...</p>
+                </div>
+            </div>
+
+            <div class="bg-gradient-to-br from-indigo-500 to-indigo-600 text-white p-5 rounded-2xl shadow-md shadow-indigo-500/10 space-y-4">
+                <div class="flex justify-between items-center text-sm opacity-90">
+                    <span class="font-medium">Tổng chiều dài cắt:</span>
+                    <span id="total-length" class="font-mono font-bold text-base">0.00 mm</span>
+                </div>
+                <div class="h-px bg-white/20"></div>
+                <div class="flex flex-col">
+                    <span class="text-[11px] opacity-75 uppercase tracking-widest font-semibold">Thời gian cắt ước tính</span>
+                    <span id="total-time" class="text-3xl font-black mt-1 tracking-tight">0.00 <span class="text-sm font-light opacity-90">phút</span></span>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <script>
+        // --- KHỞI TẠO KHÔNG GIAN ĐỒ HỌA 3D ---
+        const container = document.getElementById('canvas-holder');
+        const scene = new THREE.Scene();
+
+        const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 2000);
+        camera.position.set(150, 150, 200);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        container.appendChild(renderer.domElement);
+
+        // Ánh sáng môi trường dịu mắt giúp nhìn rõ cấu trúc khối CAD
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
+        scene.add(ambientLight);
+        // const dirLight = new THREE.DirectionLight(0xffffff, 0.4);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.4);
+        dirLight.position.set(200, 400, 300);
+        scene.add(dirLight);
+
+        // Chuột điều hướng OrbitControls
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+
+        // Quản lý trạng thái
+        let allEdgesMap = {}; 
+        let selectedEdges = new Set();
+        let hoveredEdge = null;
+
+        const raycaster = new THREE.Raycaster();
+        raycaster.params.Line.threshold = 1.2; // Độ nhạy vùng bao quanh cạnh giúp click chuẩn xác hơn
+        const mouse = new THREE.Vector2();
+
+        // --- KẾT NỐI VÀ XỬ LÝ ĐỌC FILE STEP ---
+        document.getElementById('file-input').addEventListener('change', async (e) => {
+            const files = e.target.files;
+            if (files.length === 0) return;
+
+            for (let file of files) {
+                const formData = new FormData();
+                formData.append('file', file);
+
+                try {
+                    // FIX LỖI: Dùng đường dẫn tương đối, tự động khớp với cổng host hiện tại (7000)
+                    const response = await fetch('/upload-step', { method: 'POST', body: formData });
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        renderStepEdges(data.edges);
+                    } else {
+                        alert(`Lỗi đọc file ${file.name}: ${data.error}`);
+                    }
+                } catch (err) {
+                    alert("Không thể kết nối đến Backend Python. Hãy chắc chắn rằng file app.py đang chạy.");
+                }
+            }
+            // Reset input để có thể chọn lại cùng một file nếu muốn
+            e.target.value = '';
+        });
+
+        // Vẽ các Edge tuyến tính lên màn hình từ tọa độ mảng
+        function renderStepEdges(edges) {
+            edges.forEach(edge => {
+                const geometry = new THREE.BufferGeometry();
+                const positions = [];
+                edge.points.forEach(p => positions.push(p[0], p[1], p[2]));
+                geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+
+                // Màu mặc định: Xám đậm trung tính (Slate-600)
+                const material = new THREE.LineBasicMaterial({ color: 0x475569, linewidth: 2 });
+                const line = new THREE.Line(geometry, material);
+                
+                line.userData = { id: edge.id, length: edge.length };
+                scene.add(line);
+
+                allEdgesMap[edge.id] = { line: line, length: edge.length };
+            });
+            autoFitCamera();
+        }
+
+        // Tự động gom toàn bộ các cụm chi tiết vào giữa khung hình trực quan
+        function autoFitCamera() {
+            const box = new THREE.Box3().setFromObject(scene);
+            const center = box.getCenter(new THREE.Vector3());
+            const size = box.getSize(new THREE.Vector3());
+            
+            controls.target.copy(center);
+            const maxDim = Math.max(size.x, size.y, size.z);
+            // Thiết lập khoảng cách camera an toàn theo mm hình học
+            camera.position.set(center.x + maxDim * 1.2, center.y + maxDim * 1.2, center.z + maxDim * 1.2);
+            controls.update();
+        }
+
+        // --- XỬ LÝ HIỆU ỨNG RÀ CHUỘT (HOVER) & CLICK CHỌN ---
+        function getMouseGroup(e) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+        }
+
+        // Bắt sự kiện Hover để đổi màu cạnh chuẩn bị chọn
+        window.addEventListener('mousemove', (e) => {
+            getMouseGroup(e);
+            const intersects = raycaster.intersectObjects(scene.children);
+
+            if (intersects.length > 0) {
+                const hitLine = intersects[0].object;
+                if (hitLine.userData && hitLine.userData.id) {
+                    container.style.cursor = 'pointer';
+                    
+                    // Nếu đang hover cạnh mới, reset màu cạnh cũ nếu cạnh cũ chưa được chọn
+                    if (hoveredEdge && hoveredEdge !== hitLine && !selectedEdges.has(hoveredEdge.userData.id)) {
+                        hoveredEdge.material.color.setHex(0x475569);
+                    }
+                    
+                    hoveredEdge = hitLine;
+                    // Đổi sang màu Xanh Lá (Emerald) dịu mắt báo hiệu có thể click
+                    if (!selectedEdges.has(hitLine.userData.id)) {
+                        hitLine.material.color.setHex(0x10b981);
+                    }
+                    return;
+                }
+            }
+
+            // Trả trạng thái trỏ chuột về mặc định khi ra ngoài biên
+            container.style.cursor = 'default';
+            if (hoveredEdge && !selectedEdges.has(hoveredEdge.userData.id)) {
+                hoveredEdge.material.color.setHex(0x475569);
+                hoveredEdge = null;
+            }
+        });
+
+        // Bắt sự kiện Click chọn cạnh
+        window.addEventListener('click', (e) => {
+            getMouseGroup(e);
+            const intersects = raycaster.intersectObjects(scene.children);
+
+            if (intersects.length > 0) {
+                const hitLine = intersects[0].object;
+                if (hitLine.userData && hitLine.userData.id) {
+                    toggleEdgeSelection(hitLine.userData.id);
+                }
+            }
+        });
+
+        function toggleEdgeSelection(id) {
+            const item = allEdgesMap[id];
+            if (!item) return;
+
+            if (selectedEdges.has(id)) {
+                selectedEdges.delete(id);
+                item.line.material.color.setHex(0x475569); // Trở về xám mặc định
+            } else {
+                selectedEdges.add(id);
+                item.line.material.color.setHex(0x4f46e5); // Màu Indigo khi được chọn chính thức
+            }
+            updateCalculation();
+        }
+
+        // --- CẬP NHẬT DỮ LIỆU TÍNH TOÁN THỜI GIAN ---
+        const speedInput = document.getElementById('speed-input');
+        speedInput.addEventListener('input', updateCalculation);
+
+        function updateCalculation() {
+            const listContainer = document.getElementById('edge-list');
+            listContainer.innerHTML = '';
+
+            if (selectedEdges.size === 0) {
+                listContainer.innerHTML = '<p class="text-sm text-slate-400 text-center py-8">Click vào các cạnh trên mô hình 3D để chọn biên dạng cắt...</p>';
+                document.getElementById('total-length').innerText = "0.00 mm";
+                document.getElementById('total-time').innerText = "0.00 phút";
+                return;
+            }
+
+            let totalLength = 0;
+            selectedEdges.forEach(id => {
+                const len = allEdgesMap[id].length;
+                totalLength += len;
+
+                const div = document.createElement('div');
+                div.className = "flex justify-between items-center bg-white px-3 py-2.5 rounded-xl border border-slate-200/70 shadow-sm text-sm border-l-4 border-l-indigo-500 animate-fade-in";
+                div.innerHTML = `
+                    <span class="font-mono text-xs text-slate-400 font-medium">${id}</span>
+                    <span class="font-semibold text-slate-700">${len.toFixed(2)} mm</span>
+                `;
+                listContainer.appendChild(div);
+            });
+
+            // Thực thi công thức: T = L_tổng / (1000 * v_c)
+            const speed_m_min = parseFloat(speedInput.value) || 1.0;
+            const total_length_m = totalLength / 1000.0; 
+            const totalTimeMinutes = total_length_m / speed_m_min;
+
+            document.getElementById('total-length').innerText = totalLength.toFixed(2) + " mm";
+            document.getElementById('total-time').innerText = totalTimeMinutes.toFixed(2) + " phút";
+        }
+
+        // Nút xóa nhanh tất cả trạng thái đã chọn
+        document.getElementById('clear-btn').addEventListener('click', () => {
+            selectedEdges.forEach(id => {
+                if (allEdgesMap[id]) allEdgesMap[id].line.material.color.setHex(0x475569);
+            });
+            selectedEdges.clear();
+            updateCalculation();
+        });
+
+        // Vòng lặp dựng hình liên tục duy trì tốc độ làm tươi màn hình (FPS)
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // Tự động căn chỉnh lại tỷ lệ khung hình khi kéo giãn trình duyệt
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+    </script>
+</body>
+</html>
