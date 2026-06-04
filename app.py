@@ -44,7 +44,8 @@ async def upload_step(file: UploadFile = File(...)):
             edge_id = f"edge_{uuid.uuid4().hex[:8]}"
             
             # Lấy mẫu điểm dọc theo cạnh để vẽ wireframe 3D
-            num_points = max(2, int(edge.length * 2) + 5)
+            # num_points = max(2, int(edge.length * 2) + 5)
+            num_points = max(2, min(100, int(edge.length * 0.5) + 5))
             points = []
             for j in range(num_points):
                 t = j / (num_points - 1)
