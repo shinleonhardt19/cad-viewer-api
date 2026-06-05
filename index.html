@@ -14,54 +14,129 @@
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
         #viewport-container { background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%); }
+
+        .file-card {
+            transition: all 0.15s ease;
+        }
+        .file-card:hover {
+            border-color: #a5b4fc;
+        }
+        .file-card.has-selected-edges {
+            border-left: 3px solid #4f46e5;
+        }
+        .file-card-header {
+            cursor: pointer;
+            user-select: none;
+        }
+        .file-card-body {
+            display: none;
+        }
+        .file-card-body.open {
+            display: block;
+        }
+        .chevron {
+            transition: transform 0.2s;
+        }
+        .chevron.open {
+            transform: rotate(90deg);
+        }
     </style>
 </head>
 <body class="h-screen flex flex-col text-slate-700 bg-slate-50 font-sans antialiased">
 
-    <header class="bg-white/80 backdrop-blur border-b border-slate-200/80 px-6 py-4 flex justify-between items-center shadow-sm z-10">
+    <header class="bg-white/80 backdrop-blur border-b border-slate-200/80 px-6 py-3 flex justify-between items-center shadow-sm z-10 flex-shrink-0">
         <div>
-            <h1 class="text-lg font-semibold text-slate-800 tracking-tight">Hệ Thống Tính Toán Thời Gian Cắt</h1>
+            <h1 class="text-base font-semibold text-slate-800 tracking-tight">Hệ Thống Tính Toán Thời Gian Cắt</h1>
             <p class="text-xs text-slate-400 mt-0.5">Chế độ đa phôi đồng thời & Sắp xếp vị trí đồ gá trực quan</p>
         </div>
-        <div class="flex items-center gap-3">
-            <button id="clear-canvas-btn" class="bg-white hover:bg-rose-50 text-rose-600 px-4 py-2 rounded-xl transition border border-slate-200 font-medium text-sm shadow-sm hidden">
-                🗑️ Làm sạch không gian
-            </button>
-            <label class="bg-indigo-50 hover:bg-indigo-100 text-indigo-600 px-4 py-2 rounded-xl cursor-pointer transition-all border border-indigo-100 font-medium text-sm shadow-sm flex items-center gap-2">
-                <span>📥 Import Thêm Tệp STEP</span>
-                <input type="file" id="file-input" multiple class="hidden" accept=".step,.stp">
-            </label>
+        <div class="flex items-center gap-2 text-xs text-slate-500">
+            <span id="status-indicator" class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-slate-300"></span>
+                Chưa nạp tệp
+            </span>
         </div>
     </header>
 
     <div class="flex-1 flex overflow-hidden">
-        <div id="viewport-container" class="flex-1 relative group">
+
+        <!-- LEFT SIDEBAR: File Manager -->
+        <aside class="w-80 bg-white border-r border-slate-200 flex flex-col shadow-sm flex-shrink-0 overflow-hidden">
+            <div class="p-4 border-b border-slate-100 flex-shrink-0">
+                <h2 class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Quản lý tệp STEP</h2>
+                <div class="flex flex-col gap-2">
+                    <!-- Import files -->
+                    <label class="flex items-center gap-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-2 rounded-lg cursor-pointer transition border border-indigo-100 font-medium text-xs">
+                        <span>📄</span>
+                        <span>Import tệp STEP</span>
+                        <input type="file" id="file-input" multiple class="hidden" accept=".step,.stp">
+                    </label>
+                    <!-- Import folder -->
+                    <label class="flex items-center gap-2 bg-slate-50 hover:bg-slate-100 text-slate-600 px-3 py-2 rounded-lg cursor-pointer transition border border-slate-200 font-medium text-xs">
+                        <span>📁</span>
+                        <span>Import thư mục STEP</span>
+                        <input type="file" id="folder-input" multiple class="hidden" accept=".step,.stp" webkitdirectory>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Loading indicator -->
+            <div id="loading-bar" class="hidden px-4 py-2 bg-indigo-50 border-b border-indigo-100 flex-shrink-0">
+                <div class="flex items-center gap-2 text-xs text-indigo-600 font-medium">
+                    <svg class="animate-spin w-3 h-3" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                    </svg>
+                    <span id="loading-text">Đang xử lý...</span>
+                </div>
+            </div>
+
+            <!-- File list -->
+            <div id="file-list" class="flex-1 overflow-y-auto p-3 space-y-2">
+                <div id="file-list-empty" class="text-xs text-slate-400 text-center py-10">
+                    <div class="text-2xl mb-2">📭</div>
+                    <div>Chưa có tệp nào được nạp</div>
+                    <div class="mt-1 text-slate-300">Import tệp hoặc thư mục STEP</div>
+                </div>
+            </div>
+
+            <!-- Clear all -->
+            <div class="p-3 border-t border-slate-100 flex-shrink-0">
+                <button id="clear-canvas-btn" class="w-full bg-rose-50 hover:bg-rose-100 text-rose-600 px-3 py-2 rounded-lg transition border border-rose-100 font-medium text-xs hidden">
+                    🗑️ Xóa tất cả mô hình
+                </button>
+            </div>
+        </aside>
+
+        <!-- 3D VIEWPORT -->
+        <div id="viewport-container" class="flex-1 relative">
             <div id="canvas-holder" class="w-full h-full"></div>
             <div class="absolute bottom-4 left-4 bg-white/70 backdrop-blur-md px-3 py-2 rounded-xl text-xs text-slate-500 pointer-events-none shadow-sm border border-slate-200/50 space-y-0.5">
-                <div><span class="font-medium text-slate-700">Thao tác:</span> Chuột trái = Xoay | Chuột phải = Di chuyển sàn | Cuộn = Zoom</div>
+                <div><span class="font-medium text-slate-700">Thao tác:</span> Chuột trái = Xoay | Chuột phải = Di chuyển | Cuộn = Zoom</div>
                 <div id="mode-tip" class="text-indigo-600 font-medium">Bấm chuột trái lên các cạnh phôi để nạp biên dạng cắt...</div>
             </div>
         </div>
 
-        <aside class="w-96 bg-white border-l border-slate-200 p-6 flex flex-col gap-5 overflow-y-auto shadow-sm">
-            
-            <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4">
+        <!-- RIGHT SIDEBAR: Controls & Results -->
+        <aside class="w-80 bg-white border-l border-slate-200 p-4 flex flex-col gap-4 overflow-y-auto shadow-sm flex-shrink-0">
+
+            <!-- Interaction Mode -->
+            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-3">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Chế độ tương tác chuột:</label>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Chế độ tương tác:</label>
                     <div class="grid grid-cols-2 gap-2">
-                        <button id="mode-select-btn" class="bg-indigo-600 text-white px-3 py-2.5 rounded-lg text-xs font-medium border border-indigo-600 transition shadow-sm flex justify-center items-center gap-1">
+                        <button id="mode-select-btn" class="bg-indigo-600 text-white px-3 py-2 rounded-lg text-xs font-medium border border-indigo-600 transition shadow-sm flex justify-center items-center gap-1">
                             📍 Chọn cạnh cắt
                         </button>
-                        <button id="mode-move-btn" class="bg-white hover:bg-slate-100 text-slate-600 px-3 py-2.5 rounded-lg text-xs font-medium border border-slate-200 transition flex justify-center items-center gap-1">
+                        <button id="mode-move-btn" class="bg-white hover:bg-slate-100 text-slate-600 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 transition flex justify-center items-center gap-1">
                             🎮 Sắp xếp phôi
                         </button>
                     </div>
                 </div>
-                
+
                 <div class="h-px bg-slate-200/80"></div>
-                
+
                 <div>
-                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Chế độ hiển thị mô hình:</label>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Hiển thị mô hình:</label>
                     <div class="flex items-center justify-between">
                         <label class="flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer">
                             <input type="checkbox" id="toggle-solid" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4">
@@ -75,32 +150,31 @@
                 </div>
             </div>
 
-            <div class="bg-slate-50/80 p-4 rounded-xl border border-slate-200/60">
-                <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Tốc độ cắt công nghệ ($v_c$):</label>
-                <div class="relative rounded-md shadow-sm">
-                    <input type="number" id="speed-input" value="1.5" step="0.1" min="0.01" class="w-full bg-white border border-slate-200 rounded-lg pl-3 pr-20 py-2.5 text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all">
-                    <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400 font-medium text-xs">m/min</div>
-                </div>
-            </div>
-
-            <div class="flex-1 flex flex-col min-h-[200px]">
-                <div class="flex justify-between items-center mb-2.5">
+            <!-- Selected Edges List -->
+            <div class="flex-1 flex flex-col min-h-[150px]">
+                <div class="flex justify-between items-center mb-2">
                     <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Đường cắt đã chọn</h3>
                     <button id="clear-btn" class="text-xs text-rose-500 hover:text-rose-600 hover:underline font-medium transition">Xóa chọn</button>
                 </div>
-                <div id="edge-list" class="flex-1 border border-slate-200/80 rounded-xl overflow-y-auto p-3 bg-slate-50/50 space-y-2 max-h-[300px]">
-                    <p class="text-sm text-slate-400 text-center py-8">Click vào các cạnh trên mô hình 3D để chọn biên dạng cắt...</p>
+                <div id="edge-list" class="flex-1 border border-slate-200/80 rounded-xl overflow-y-auto p-3 bg-slate-50/50 space-y-2 max-h-[280px]">
+                    <p class="text-xs text-slate-400 text-center py-6">Click vào các cạnh trên mô hình 3D để chọn biên dạng cắt...</p>
                 </div>
             </div>
 
-            <div class="bg-gradient-to-br from-indigo-500 to-indigo-600 text-white p-5 rounded-2xl shadow-md shadow-indigo-500/10 space-y-4">
+            <!-- Summary Results -->
+            <div class="bg-gradient-to-br from-indigo-500 to-indigo-600 text-white p-4 rounded-2xl shadow-md shadow-indigo-500/10 space-y-3">
                 <div class="flex justify-between items-center text-sm opacity-90">
                     <span class="font-medium">Tổng chiều dài cắt:</span>
-                    <span id="total-length" class="font-mono font-bold text-base">0.00 mm</span>
+                    <span id="total-length" class="font-mono font-bold">0.00 mm</span>
+                </div>
+                <div class="h-px bg-white/20"></div>
+                <div class="flex justify-between items-center text-sm opacity-90">
+                    <span class="font-medium">Tổng số lượng:</span>
+                    <span id="total-qty" class="font-mono font-bold">0 chi tiết</span>
                 </div>
                 <div class="h-px bg-white/20"></div>
                 <div class="flex flex-col">
-                    <span class="text-[11px] opacity-75 uppercase tracking-widest font-semibold">Thời gian cắt ước tính</span>
+                    <span class="text-[11px] opacity-75 uppercase tracking-widest font-semibold">Tổng thời gian cắt ước tính</span>
                     <span id="total-time" class="text-3xl font-black mt-1 tracking-tight">0.00 <span class="text-sm font-light opacity-90">phút</span></span>
                 </div>
             </div>
@@ -108,10 +182,11 @@
     </div>
 
     <script>
+        // =============================================
+        // THREE.JS SETUP
+        // =============================================
         const container = document.getElementById('canvas-holder');
         const scene = new THREE.Scene();
-
-        // Cấu hình không gian bao quát cực lớn chống lỗi clipping mặt phẳng gần xa khi zoom
         const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 3000000);
         camera.position.set(400, 400, 500);
 
@@ -120,7 +195,6 @@
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         container.appendChild(renderer.domElement);
 
-        // Chiếu sáng phức hợp đa hướng để làm nổi khối mô hình đặc (Solid 3D View)
         const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
         scene.add(ambientLight);
         const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.6);
@@ -130,83 +204,113 @@
         dirLight2.position.set(-2000, -4000, -3000);
         scene.add(dirLight2);
 
-        // Grid thế giới rộng 10 mét, mỗi ô vuông lớn đại diện cho 100mm thực tế máy cắt
         const gridHelper = new THREE.GridHelper(10000, 100, 0xcbd5e1, 0xe2e8f0);
-        gridHelper.position.y = -0.5; 
+        gridHelper.position.y = -0.5;
         scene.add(gridHelper);
 
         const controls = new THREE.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.05;
 
-        // Tạo công cụ Gizmo dịch chuyển mô hình
         const transformControls = new THREE.TransformControls(camera, renderer.domElement);
         scene.add(transformControls);
-        // Tắt tạm thời OrbitControls khi đang kéo chuột vào mũi tên dịch chuyển để tránh xung đột hướng nhìn
         transformControls.addEventListener('dragging-changed', (e) => {
             controls.enabled = !e.value;
         });
 
-        // Nhóm quản lý độc lập toàn bộ các mô hình nạp vào
         const modelGroup = new THREE.Group();
         scene.add(modelGroup);
 
-        let allEdgesMap = {}; 
+        // =============================================
+        // STATE
+        // =============================================
+        let allEdgesMap = {};       // id -> { line, length, fileId }
         let selectedEdges = new Set();
         let hoveredEdge = null;
-        let currentMode = 'select'; // hai chế độ hoạt động: 'select' hoặc 'move'
+        let currentMode = 'select';
+        // fileRegistry: fileId -> { name, group, edges: [], speed, qty, xOffset }
+        let fileRegistry = {};
+        let fileCount = 0;
+        let currentXOffset = 0;     // Running X offset for placing models side by side
 
         const raycaster = new THREE.Raycaster();
-        raycaster.params.Line.threshold = 1.5; 
+        raycaster.params.Line.threshold = 1.5;
         const mouse = new THREE.Vector2();
 
-        // Tiếp nhận luồng nạp tệp đa cấu kiện
-        document.getElementById('file-input').addEventListener('change', async (e) => {
-            const files = e.target.files;
+        // =============================================
+        // FILE IMPORT HANDLERS
+        // =============================================
+        async function processFiles(files) {
             if (files.length === 0) return;
 
+            document.getElementById('loading-bar').classList.remove('hidden');
             document.getElementById('clear-canvas-btn').classList.remove('hidden');
+            document.getElementById('file-list-empty').classList.add('hidden');
+            updateStatus(`Đang xử lý ${files.length} tệp...`);
 
+            let processed = 0;
             for (let file of files) {
+                document.getElementById('loading-text').textContent = `Đang xử lý ${file.name} (${processed + 1}/${files.length})...`;
                 const formData = new FormData();
                 formData.append('file', file);
 
                 try {
                     const response = await fetch('/upload-step', { method: 'POST', body: formData });
                     const data = await response.json();
-                    
+
                     if (data.success) {
-                        renderStepModel(data.edges, data.mesh_vertices);
+                        addFileToRegistry(file.name, data.edges, data.mesh_vertices);
                     } else {
-                        alert(`Lỗi đọc tệp ${file.name}: ${data.error}`);
+                        console.error(`Lỗi tệp ${file.name}: ${data.error}`);
                     }
                 } catch (err) {
-                    alert("Mất kết nối đến trạm xử lý Python.");
+                    console.error("Mất kết nối đến trạm xử lý Python.");
                 }
+                processed++;
             }
+
+            document.getElementById('loading-bar').classList.add('hidden');
+            updateStatus(`${fileCount} tệp đã nạp`);
+        }
+
+        document.getElementById('file-input').addEventListener('change', async (e) => {
+            await processFiles(Array.from(e.target.files));
             e.target.value = '';
         });
 
-        // Đổ dữ liệu phân rã tệp lập thành nhóm thực thể riêng biệt
-        function renderStepModel(edges, meshVertices) {
-            const fileGroup = new THREE.Group(); 
+        document.getElementById('folder-input').addEventListener('change', async (e) => {
+            const stepFiles = Array.from(e.target.files).filter(f =>
+                f.name.toLowerCase().endsWith('.step') || f.name.toLowerCase().endsWith('.stp')
+            );
+            await processFiles(stepFiles);
+            e.target.value = '';
+        });
 
+        // =============================================
+        // FILE REGISTRY & 3D RENDERING
+        // =============================================
+        function addFileToRegistry(filename, edges, meshVertices) {
+            const fileId = `file_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+            fileCount++;
+
+            // Build Three.js group for this file
+            const fileGroup = new THREE.Group();
             const showSolid = document.getElementById('toggle-solid').checked;
             const showWire = document.getElementById('toggle-wireframe').checked;
 
-            // Dựng khối bề mặt đặc (ĐÃ SỬA ĐỔI CHẤT LIỆU HIỂN THỊ)
+            // Solid mesh
             if (meshVertices && meshVertices.length > 0) {
                 const meshGeometry = new THREE.BufferGeometry();
                 meshGeometry.setAttribute('position', new THREE.Float32BufferAttribute(meshVertices, 3));
-                meshGeometry.computeVertexNormals(); // Tính toán vector pháp tuyến phục vụ đổ bóng mặt phẳng
+                meshGeometry.computeVertexNormals();
 
                 const meshMaterial = new THREE.MeshStandardMaterial({
-                    color: 0xdde2e5,        // Màu xám nhôm phôi công nghiệp sáng bóng
-                    roughness: 0.4,         // Độ nhám thấp giúp bề mặt phản xạ ánh sáng chân thực
-                    metalness: 0.3,         // Tăng một chút ánh kim loại cho khối phôi cứng cáp
-                    side: THREE.DoubleSide, // Vẽ cả mặt trong và mặt ngoài của phôi phẳng mỏng
-                    transparent: false,     // TẮT trong suốt để khối đặc hoàn toàn, không lộ đường biên bên trong
-                    wireframe: false        // Đảm bảo không bị ép hiển thị về dạng khung dây lưới
+                    color: 0xdde2e5,
+                    roughness: 0.4,
+                    metalness: 0.3,
+                    side: THREE.DoubleSide,
+                    transparent: false,
+                    wireframe: false
                 });
                 const solidMesh = new THREE.Mesh(meshGeometry, meshMaterial);
                 solidMesh.name = "solid_mesh";
@@ -214,55 +318,185 @@
                 fileGroup.add(solidMesh);
             }
 
-            // Dựng đường biên công nghệ dùng để click chọn tính thời gian
+            // Wireframe edges
+            const fileEdgeIds = [];
             edges.forEach(edge => {
                 const geometry = new THREE.BufferGeometry();
                 const positions = [];
                 edge.points.forEach(p => positions.push(p[0], p[1], p[2]));
                 geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
 
-                // Đường biên mặc định sẽ có màu tối hơn màu phôi để nổi bật trên nền khối đặc
                 const material = new THREE.LineBasicMaterial({ color: 0x334155, linewidth: 2 });
                 const line = new THREE.Line(geometry, material);
-                
-                line.userData = { id: edge.id, length: edge.length };
+
+                line.userData = { id: edge.id, length: edge.length, fileId };
                 line.name = "edge_line";
                 line.visible = showWire;
-                
+
                 fileGroup.add(line);
-                allEdgesMap[edge.id] = { line: line, length: edge.length };
+                allEdgesMap[edge.id] = { line, length: edge.length, fileId };
+                fileEdgeIds.push(edge.id);
             });
 
+            // Compute bounding box BEFORE adding to scene to get local size
+            fileGroup.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(fileGroup);
+            const size = box.getSize(new THREE.Vector3());
+
+            // Position the group at current X offset
+            fileGroup.position.x = currentXOffset;
+
             modelGroup.add(fileGroup);
+
+            // Next offset: current model width + 100mm gap
+            currentXOffset += size.x + 100;
+
+            // Store in registry
+            fileRegistry[fileId] = {
+                name: filename,
+                group: fileGroup,
+                edgeIds: fileEdgeIds,
+                speed: 1.5,
+                qty: 1
+            };
+
+            // Render card in left sidebar
+            renderFileCard(fileId, filename);
+
+            // Fit camera to all models
             autoFitCamera();
         }
 
+        function renderFileCard(fileId, filename) {
+            const container = document.getElementById('file-list');
+            const card = document.createElement('div');
+            card.className = 'file-card bg-white border border-slate-200 rounded-xl overflow-hidden text-xs';
+            card.id = `card_${fileId}`;
+            card.dataset.fileId = fileId;
+
+            card.innerHTML = `
+                <div class="file-card-header flex items-center gap-2 px-3 py-2.5 hover:bg-slate-50" onclick="toggleCard('${fileId}')">
+                    <span class="chevron text-slate-400 text-[10px]">▶</span>
+                    <span class="text-slate-500 flex-shrink-0">📄</span>
+                    <span class="font-medium text-slate-700 truncate flex-1" title="${filename}">${filename}</span>
+                    <span id="card_count_${fileId}" class="text-indigo-500 font-mono font-bold flex-shrink-0">0 cạnh</span>
+                    <button onclick="removeFile('${fileId}', event)" class="text-rose-400 hover:text-rose-600 ml-1 flex-shrink-0 font-bold" title="Xóa">✕</button>
+                </div>
+                <div class="file-card-body border-t border-slate-100 px-3 py-2.5 space-y-2 bg-slate-50/50" id="card_body_${fileId}">
+                    <div class="flex items-center gap-2">
+                        <label class="text-slate-500 font-medium w-24 flex-shrink-0">Tốc độ cắt:</label>
+                        <div class="relative flex-1">
+                            <input type="number" value="1.5" min="0.01" step="0.1"
+                                class="w-full bg-white border border-slate-200 rounded-lg pl-2 pr-14 py-1.5 text-slate-800 font-medium focus:outline-none focus:ring-1 focus:ring-indigo-400 focus:border-indigo-400 text-xs"
+                                onchange="updateFileParam('${fileId}', 'speed', this.value)"
+                                oninput="updateFileParam('${fileId}', 'speed', this.value)">
+                            <span class="absolute inset-y-0 right-2 flex items-center text-slate-400 font-medium text-[10px]">m/min</span>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <label class="text-slate-500 font-medium w-24 flex-shrink-0">Số lượng:</label>
+                        <div class="relative flex-1">
+                            <input type="number" value="1" min="1" step="1"
+                                class="w-full bg-white border border-slate-200 rounded-lg pl-2 pr-10 py-1.5 text-slate-800 font-medium focus:outline-none focus:ring-1 focus:ring-indigo-400 focus:border-indigo-400 text-xs"
+                                onchange="updateFileParam('${fileId}', 'qty', this.value)"
+                                oninput="updateFileParam('${fileId}', 'qty', this.value)">
+                            <span class="absolute inset-y-0 right-2 flex items-center text-slate-400 font-medium text-[10px]">cái</span>
+                        </div>
+                    </div>
+                    <div class="pt-1 border-t border-slate-200">
+                        <div class="flex justify-between items-center">
+                            <span class="text-slate-400">Tổng cạnh chọn:</span>
+                            <span id="card_edge_len_${fileId}" class="font-mono font-semibold text-slate-600">0.00 mm</span>
+                        </div>
+                        <div class="flex justify-between items-center mt-0.5">
+                            <span class="text-slate-400">Thời gian / chi tiết:</span>
+                            <span id="card_time_${fileId}" class="font-mono font-semibold text-indigo-600">0.00 phút</span>
+                        </div>
+                        <div class="flex justify-between items-center mt-0.5">
+                            <span class="text-slate-400 font-medium">Tổng thời gian:</span>
+                            <span id="card_total_time_${fileId}" class="font-mono font-bold text-indigo-700">0.00 phút</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+            container.appendChild(card);
+        }
+
+        window.toggleCard = function(fileId) {
+            const body = document.getElementById(`card_body_${fileId}`);
+            const card = document.getElementById(`card_${fileId}`);
+            const chevron = card.querySelector('.chevron');
+            body.classList.toggle('open');
+            chevron.classList.toggle('open');
+        };
+
+        window.updateFileParam = function(fileId, param, value) {
+            if (!fileRegistry[fileId]) return;
+            const parsed = parseFloat(value);
+            if (isNaN(parsed) || parsed <= 0) return;
+            fileRegistry[fileId][param] = parsed;
+            updateCalculation();
+        };
+
+        window.removeFile = function(fileId, event) {
+            event.stopPropagation();
+            if (!fileRegistry[fileId]) return;
+
+            // Remove 3D group
+            modelGroup.remove(fileRegistry[fileId].group);
+
+            // Remove edges from maps & deselect
+            fileRegistry[fileId].edgeIds.forEach(id => {
+                selectedEdges.delete(id);
+                delete allEdgesMap[id];
+            });
+
+            // Remove card
+            const card = document.getElementById(`card_${fileId}`);
+            if (card) card.remove();
+
+            delete fileRegistry[fileId];
+            fileCount--;
+
+            if (Object.keys(fileRegistry).length === 0) {
+                document.getElementById('file-list-empty').classList.remove('hidden');
+                document.getElementById('clear-canvas-btn').classList.add('hidden');
+                updateStatus('Chưa nạp tệp');
+                currentXOffset = 0;
+            } else {
+                updateStatus(`${fileCount} tệp đã nạp`);
+            }
+            updateCalculation();
+        };
+
+        // =============================================
+        // CAMERA
+        // =============================================
         function autoFitCamera() {
             if (modelGroup.children.length === 0) return;
             const box = new THREE.Box3().setFromObject(modelGroup);
             const center = box.getCenter(new THREE.Vector3());
             const size = box.getSize(new THREE.Vector3());
-            
             controls.target.copy(center);
             const maxDim = Math.max(size.x, size.y, size.z);
-            
             camera.position.set(center.x + maxDim * 1.5, center.y + maxDim * 1.5, center.z + maxDim * 1.5);
             controls.update();
         }
 
-        function getMouseGroup(e) {
+        // =============================================
+        // MOUSE INTERACTION
+        // =============================================
+        function getMouseCoords(e) {
             const rect = renderer.domElement.getBoundingClientRect();
             mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
             mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
             raycaster.setFromCamera(mouse, camera);
         }
 
-        // Xử lý di chuột quét mục tiêu
         window.addEventListener('mousemove', (e) => {
-            getMouseGroup(e);
+            getMouseCoords(e);
 
             if (currentMode === 'select') {
-                // Chỉ rà chuột bắt các đối tượng là đường biên
                 const activeLines = [];
                 modelGroup.traverse((child) => {
                     if (child.name === "edge_line" && child.visible) activeLines.push(child);
@@ -287,15 +521,13 @@
                     hoveredEdge = null;
                 }
             } else {
-                // Chế độ di chuyển: Trỏ chuột đổi icon nếu nằm trên bất kỳ vùng phôi nào
                 const intersects = raycaster.intersectObjects(modelGroup.children, true);
                 container.style.cursor = intersects.length > 0 ? 'pointer' : 'default';
             }
         });
 
-        // Xử lý sự kiện click chuột trái
         window.addEventListener('click', (e) => {
-            getMouseGroup(e);
+            getMouseCoords(e);
 
             if (currentMode === 'select') {
                 const activeLines = [];
@@ -311,7 +543,6 @@
                     }
                 }
             } else if (currentMode === 'move') {
-                // Tìm kiếm gốc phôi để gán bộ định vị mũi tên
                 const intersects = raycaster.intersectObjects(modelGroup.children, true);
                 if (intersects.length > 0) {
                     let obj = intersects[0].object;
@@ -325,13 +556,16 @@
             }
         });
 
+        // =============================================
+        // EDGE SELECTION & CALCULATION
+        // =============================================
         function toggleEdgeSelection(id) {
             const item = allEdgesMap[id];
             if (!item) return;
 
             if (selectedEdges.has(id)) {
                 selectedEdges.delete(id);
-                item.line.material.color.setHex(0x475569);
+                item.line.material.color.setHex(0x334155);
             } else {
                 selectedEdges.add(id);
                 item.line.material.color.setHex(0x4f46e5);
@@ -339,66 +573,127 @@
             updateCalculation();
         }
 
-        const speedInput = document.getElementById('speed-input');
-        speedInput.addEventListener('input', updateCalculation);
-
         function updateCalculation() {
             const listContainer = document.getElementById('edge-list');
             listContainer.innerHTML = '';
 
+            // Group selected edges by file
+            const edgesByFile = {};
+            selectedEdges.forEach(id => {
+                const item = allEdgesMap[id];
+                if (!item) return;
+                if (!edgesByFile[item.fileId]) edgesByFile[item.fileId] = [];
+                edgesByFile[item.fileId].push(id);
+            });
+
+            // Update per-file cards
+            Object.keys(fileRegistry).forEach(fileId => {
+                const reg = fileRegistry[fileId];
+                const selectedForFile = edgesByFile[fileId] || [];
+                const totalLen = selectedForFile.reduce((sum, id) => sum + (allEdgesMap[id]?.length || 0), 0);
+                const speed = reg.speed || 1.5;
+                const qty = reg.qty || 1;
+                const timePerPart = (totalLen / 1000) / speed;
+                const totalTime = timePerPart * qty;
+
+                // Update card header count
+                const countEl = document.getElementById(`card_count_${fileId}`);
+                if (countEl) countEl.textContent = `${selectedForFile.length} cạnh`;
+
+                // Update card body
+                const lenEl = document.getElementById(`card_edge_len_${fileId}`);
+                const timeEl = document.getElementById(`card_time_${fileId}`);
+                const totalTimeEl = document.getElementById(`card_total_time_${fileId}`);
+                if (lenEl) lenEl.textContent = totalLen.toFixed(2) + ' mm';
+                if (timeEl) timeEl.textContent = timePerPart.toFixed(2) + ' phút';
+                if (totalTimeEl) totalTimeEl.textContent = totalTime.toFixed(2) + ' phút';
+
+                // Highlight card with selections
+                const card = document.getElementById(`card_${fileId}`);
+                if (card) {
+                    if (selectedForFile.length > 0) {
+                        card.classList.add('has-selected-edges');
+                    } else {
+                        card.classList.remove('has-selected-edges');
+                    }
+                }
+            });
+
             if (selectedEdges.size === 0) {
-                listContainer.innerHTML = '<p class="text-sm text-slate-400 text-center py-8">Click vào các cạnh trên mô hình 3D để chọn biên dạng cắt...</p>';
+                listContainer.innerHTML = '<p class="text-xs text-slate-400 text-center py-6">Click vào các cạnh trên mô hình 3D để chọn biên dạng cắt...</p>';
                 document.getElementById('total-length').innerText = "0.00 mm";
                 document.getElementById('total-time').innerText = "0.00 phút";
+                document.getElementById('total-qty').innerText = "0 chi tiết";
                 return;
             }
 
-            let totalLength = 0;
-            selectedEdges.forEach(id => {
-                if (!allEdgesMap[id]) return;
-                const len = allEdgesMap[id].length;
-                totalLength += len;
+            let grandTotalLength = 0;
+            let grandTotalTime = 0;
+            let grandTotalQty = 0;
 
-                const div = document.createElement('div');
-                div.className = "flex justify-between items-center bg-white px-3 py-2.5 rounded-xl border border-slate-200/70 shadow-sm text-sm border-l-4 border-l-indigo-500";
-                div.innerHTML = `
-                    <span class="font-mono text-xs text-slate-400 font-medium">${id}</span>
-                    <span class="font-semibold text-slate-700">${len.toFixed(2)} mm</span>
-                `;
-                listContainer.appendChild(div);
+            // Render edge list grouped by file
+            Object.entries(edgesByFile).forEach(([fileId, ids]) => {
+                const reg = fileRegistry[fileId];
+                if (!reg) return;
+
+                const speed = reg.speed || 1.5;
+                const qty = reg.qty || 1;
+
+                const headerDiv = document.createElement('div');
+                headerDiv.className = 'text-[10px] font-semibold text-slate-400 uppercase tracking-wider pt-1 pb-0.5 truncate';
+                headerDiv.textContent = reg.name;
+                listContainer.appendChild(headerDiv);
+
+                ids.forEach(id => {
+                    const len = allEdgesMap[id]?.length || 0;
+                    grandTotalLength += len * qty;
+
+                    const div = document.createElement('div');
+                    div.className = "flex justify-between items-center bg-white px-2.5 py-2 rounded-lg border border-slate-200/70 shadow-sm text-xs border-l-4 border-l-indigo-500";
+                    div.innerHTML = `
+                        <span class="font-mono text-[10px] text-slate-400 truncate max-w-[100px]">${id}</span>
+                        <span class="font-semibold text-slate-700 flex-shrink-0">${len.toFixed(2)} mm</span>
+                    `;
+                    listContainer.appendChild(div);
+                });
+
+                const fileLen = ids.reduce((s, id) => s + (allEdgesMap[id]?.length || 0), 0);
+                grandTotalTime += (fileLen / 1000 / speed) * qty;
+                grandTotalQty += qty;
             });
 
-            const speed_m_min = parseFloat(speedInput.value) || 1.0;
-            const total_length_m = totalLength / 1000.0; 
-            const totalTimeMinutes = total_length_m / speed_m_min;
-
-            document.getElementById('total-length').innerText = totalLength.toFixed(2) + " mm";
-            document.getElementById('total-time').innerText = totalTimeMinutes.toFixed(2) + " phút";
+            document.getElementById('total-length').innerText = grandTotalLength.toFixed(2) + " mm";
+            document.getElementById('total-time').innerText = grandTotalTime.toFixed(2) + " phút";
+            document.getElementById('total-qty').innerText = grandTotalQty + " chi tiết";
         }
 
-        // --- ĐIỀU HƯỚNG TÁC VỤ GIAO DIỆN MỚI ---
+        // =============================================
+        // MODE BUTTONS
+        // =============================================
         const btnSelect = document.getElementById('mode-select-btn');
         const btnMove = document.getElementById('mode-move-btn');
         const tipText = document.getElementById('mode-tip');
 
         btnSelect.addEventListener('click', () => {
             currentMode = 'select';
-            btnSelect.className = "bg-indigo-600 text-white px-3 py-2.5 rounded-lg text-xs font-medium border border-indigo-600 transition shadow-sm flex justify-center items-center gap-1";
-            btnMove.className = "bg-white hover:bg-slate-100 text-slate-600 px-3 py-2.5 rounded-lg text-xs font-medium border border-slate-200 transition flex justify-center items-center gap-1";
+            btnSelect.className = "bg-indigo-600 text-white px-3 py-2 rounded-lg text-xs font-medium border border-indigo-600 transition shadow-sm flex justify-center items-center gap-1";
+            btnMove.className = "bg-white hover:bg-slate-100 text-slate-600 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 transition flex justify-center items-center gap-1";
             tipText.innerText = "Bấm chuột trái lên các cạnh phôi để nạp biên dạng cắt...";
             tipText.className = "text-indigo-600 font-medium";
-            transformControls.detach(); // Ngắt mũi tên định vị khi thoát chế độ dời phôi
+            transformControls.detach();
         });
 
         btnMove.addEventListener('click', () => {
             currentMode = 'move';
-            btnMove.className = "bg-indigo-600 text-white px-3 py-2.5 rounded-lg text-xs font-medium border border-indigo-600 transition shadow-sm flex justify-center items-center gap-1";
-            btnSelect.className = "bg-white hover:bg-slate-100 text-slate-600 px-3 py-2.5 rounded-lg text-xs font-medium border border-slate-200 transition flex justify-center items-center gap-1";
+            btnMove.className = "bg-indigo-600 text-white px-3 py-2 rounded-lg text-xs font-medium border border-indigo-600 transition shadow-sm flex justify-center items-center gap-1";
+            btnSelect.className = "bg-white hover:bg-slate-100 text-slate-600 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 transition flex justify-center items-center gap-1";
             tipText.innerText = "Click chọn phôi, sau đó dùng các mũi tên xanh/đỏ/vàng để kéo thả sắp xếp phôi.";
             tipText.className = "text-amber-600 font-medium";
         });
 
-        // Logic ẩn hiện tầng Khối đặc (Solid)
+        // =============================================
+        // VISIBILITY TOGGLES
+        // =============================================
         document.getElementById('toggle-solid').addEventListener('change', (e) => {
             const visible = e.target.checked;
             modelGroup.traverse((child) => {
@@ -406,7 +701,6 @@
             });
         });
 
-        // Logic ẩn hiện tầng Đường nét khung (Wireframe)
         document.getElementById('toggle-wireframe').addEventListener('change', (e) => {
             const visible = e.target.checked;
             modelGroup.traverse((child) => {
@@ -414,28 +708,53 @@
             });
         });
 
-        // Reset danh sách chọn cạnh
+        // =============================================
+        // CLEAR BUTTONS
+        // =============================================
         document.getElementById('clear-btn').addEventListener('click', () => {
             selectedEdges.forEach(id => {
-                if (allEdgesMap[id]) allEdgesMap[id].line.material.color.setHex(0x475569);
+                if (allEdgesMap[id]) allEdgesMap[id].line.material.color.setHex(0x334155);
             });
             selectedEdges.clear();
             updateCalculation();
         });
 
-        // Dọn sạch toàn bộ không gian làm việc
         document.getElementById('clear-canvas-btn').addEventListener('click', () => {
             transformControls.detach();
-            while(modelGroup.children.length > 0){ 
-                const obj = modelGroup.children[0];
-                modelGroup.remove(obj); 
+            while (modelGroup.children.length > 0) {
+                modelGroup.remove(modelGroup.children[0]);
             }
             allEdgesMap = {};
             selectedEdges.clear();
+            fileRegistry = {};
+            fileCount = 0;
+            currentXOffset = 0;
+
+            // Clear file list UI
+            const fileList = document.getElementById('file-list');
+            const cards = fileList.querySelectorAll('.file-card');
+            cards.forEach(c => c.remove());
+            document.getElementById('file-list-empty').classList.remove('hidden');
+
             updateCalculation();
             document.getElementById('clear-canvas-btn').classList.add('hidden');
+            updateStatus('Chưa nạp tệp');
         });
 
+        // =============================================
+        // STATUS HELPER
+        // =============================================
+        function updateStatus(msg) {
+            const el = document.getElementById('status-indicator');
+            const dot = el.querySelector('span');
+            const hasFiles = fileCount > 0;
+            dot.className = `w-2 h-2 rounded-full ${hasFiles ? 'bg-emerald-400' : 'bg-slate-300'}`;
+            el.lastChild.textContent = ' ' + msg;
+        }
+
+        // =============================================
+        // RENDER LOOP
+        // =============================================
         function animate() {
             requestAnimationFrame(animate);
             controls.update();
