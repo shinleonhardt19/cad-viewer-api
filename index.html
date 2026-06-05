@@ -22,7 +22,7 @@
             border-color: #a5b4fc;
         }
         .file-card.has-selected-edges {
-            border-left: 3px solid #4f46e5;
+            border-left: 3px solid #3365da;
         }
         .file-card-header {
             cursor: pointer;
@@ -46,8 +46,8 @@
 
     <header class="bg-white/80 backdrop-blur border-b border-slate-200/80 px-6 py-3 flex justify-between items-center shadow-sm z-10 flex-shrink-0">
         <div>
-            <h1 class="text-base font-semibold text-slate-800 tracking-tight">Hệ Thống Tính Toán Thời Gian Cắt</h1>
-            <p class="text-xs text-slate-400 mt-0.5">Chế độ đa phôi đồng thời & Sắp xếp vị trí đồ gá trực quan</p>
+            <h1 class="text-base font-semibold text-slate-800 tracking-tight">HỆ THỐNG TÍNH TOÁN THỜI GIAN CẮT CHO CÁC FILE BẢN VẼ</h1>
+            <p class="text-xs text-slate-400 mt-0.5">CAD VIEW</p>
         </div>
         <div class="flex items-center gap-2 text-xs text-slate-500">
             <span id="status-indicator" class="flex items-center gap-1.5">
@@ -66,7 +66,7 @@
                 <div class="flex flex-col gap-2">
                     <!-- Import files -->
                     <label class="flex items-center gap-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-2 rounded-lg cursor-pointer transition border border-indigo-100 font-medium text-xs">
-                        <span>📄</span>
+                        <!-- <span>📄</span> -->
                         <span>Import tệp STEP</span>
                         <input type="file" id="file-input" multiple class="hidden" accept=".step,.stp">
                     </label>
@@ -125,10 +125,10 @@
                     <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Chế độ tương tác:</label>
                     <div class="grid grid-cols-2 gap-2">
                         <button id="mode-select-btn" class="bg-indigo-600 text-white px-3 py-2 rounded-lg text-xs font-medium border border-indigo-600 transition shadow-sm flex justify-center items-center gap-1">
-                            📍 Chọn cạnh cắt
+                             Chọn cạnh cắt
                         </button>
                         <button id="mode-move-btn" class="bg-white hover:bg-slate-100 text-slate-600 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 transition flex justify-center items-center gap-1">
-                            🎮 Sắp xếp phôi
+                             Sắp xếp phôi 
                         </button>
                     </div>
                 </div>
@@ -146,6 +146,35 @@
                             <input type="checkbox" id="toggle-wireframe" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4">
                             <span>Đường biên (Wire)</span>
                         </label>
+                    </div>
+                </div>
+
+                <div class="h-px bg-slate-200/80"></div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Nhãn tên file 3D:</label>
+                        <label class="flex items-center gap-1.5 text-xs font-medium text-slate-600 cursor-pointer">
+                            <input type="checkbox" id="toggle-labels" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4">
+                            <span>Hiện</span>
+                        </label>
+                    </div>
+                    <div class="space-y-2">
+                        <div class="flex items-center gap-2">
+                            <span class="text-[11px] text-slate-400 w-16 flex-shrink-0">Cỡ chữ:</span>
+                            <input type="range" id="label-size" min="8" max="120" value="28" class="flex-1 h-1.5 accent-indigo-500 cursor-pointer">
+                            <span id="label-size-val" class="text-[11px] font-mono text-slate-500 w-8 text-right">28</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[11px] text-slate-400 w-16 flex-shrink-0">Màu chữ:</span>
+                            <input type="color" id="label-color" value="#1e293b" class="w-7 h-7 rounded cursor-pointer border border-slate-200 p-0.5 bg-white">
+                            <span class="text-[11px] text-slate-400 ml-1">Nền:</span>
+                            <input type="color" id="label-bg" value="#ffffff" class="w-7 h-7 rounded cursor-pointer border border-slate-200 p-0.5 bg-white">
+                            <label class="flex items-center gap-1 text-[11px] text-slate-400 cursor-pointer ml-1">
+                                <input type="checkbox" id="label-bg-transparent" class="w-3 h-3 accent-indigo-500">
+                                <span>Trong</span>
+                            </label>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -310,7 +339,10 @@
                     metalness: 0.3,
                     side: THREE.DoubleSide,
                     transparent: false,
-                    wireframe: false
+                    wireframe: false,
+                    polygonOffset: true,
+                    polygonOffsetFactor: 1,
+                    polygonOffsetUnits: 1,
                 });
                 const solidMesh = new THREE.Mesh(meshGeometry, meshMaterial);
                 solidMesh.name = "solid_mesh";
@@ -318,22 +350,30 @@
                 fileGroup.add(solidMesh);
             }
 
-            // Wireframe edges
+            // Wireframe edges — 2 lớp line chồng nhau để tạo hiệu ứng viền dày
+            // (WebGL không hỗ trợ linewidth > 1 thật sự, dùng trick layered lines)
             const fileEdgeIds = [];
             edges.forEach(edge => {
-                const geometry = new THREE.BufferGeometry();
                 const positions = [];
                 edge.points.forEach(p => positions.push(p[0], p[1], p[2]));
+
+                const geometry = new THREE.BufferGeometry();
                 geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
 
-                const material = new THREE.LineBasicMaterial({ color: 0x334155, linewidth: 2 });
+                // Lớp nền: đường mảnh màu slate, luôn nằm trên bề mặt solid nhờ polygonOffset
+                const material = new THREE.LineBasicMaterial({
+                    color: 0x475569,
+                    depthTest: true,
+                    polygonOffset: true,
+                    polygonOffsetFactor: -1,
+                    polygonOffsetUnits: -1,
+                });
                 const line = new THREE.Line(geometry, material);
-
                 line.userData = { id: edge.id, length: edge.length, fileId };
                 line.name = "edge_line";
                 line.visible = showWire;
-
                 fileGroup.add(line);
+
                 allEdgesMap[edge.id] = { line, length: edge.length, fileId };
                 fileEdgeIds.push(edge.id);
             });
@@ -343,7 +383,7 @@
             const box = new THREE.Box3().setFromObject(fileGroup);
             const size = box.getSize(new THREE.Vector3());
 
-            // Position the group at current X offset
+            // Position the group at current X offset - Changing position
             fileGroup.position.x = currentXOffset;
 
             modelGroup.add(fileGroup);
@@ -362,6 +402,9 @@
 
             // Render card in left sidebar
             renderFileCard(fileId, filename);
+
+            // Gắn nhãn tên file vào scene
+            attachLabel(fileId);
 
             // Fit camera to all models
             autoFitCamera();
@@ -484,8 +527,136 @@
         }
 
         // =============================================
-        // MOUSE INTERACTION
+        // LABEL SPRITE SYSTEM
         // =============================================
+        // Tạo canvas texture cho nhãn tên file
+        function makeLabelSprite(text, fontSize, textColor, bgColor, transparent) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+
+            const fSize = Math.max(12, fontSize) * 4; // scale up for crisp texture
+            const font = `bold ${fSize}px "Segoe UI", Arial, sans-serif`;
+            ctx.font = font;
+            const textW = ctx.measureText(text).width;
+
+            const pad = fSize * 0.5;
+            canvas.width  = textW + pad * 2;
+            canvas.height = fSize + pad * 1.2;
+
+            // Background
+            if (!transparent) {
+                const r = parseInt(bgColor.slice(1,3),16);
+                const g = parseInt(bgColor.slice(3,5),16);
+                const b = parseInt(bgColor.slice(5,7),16);
+                ctx.fillStyle = `rgba(${r},${g},${b},0.88)`;
+                const radius = fSize * 0.25;
+                ctx.beginPath();
+                ctx.moveTo(radius, 0);
+                ctx.lineTo(canvas.width - radius, 0);
+                ctx.quadraticCurveTo(canvas.width, 0, canvas.width, radius);
+                ctx.lineTo(canvas.width, canvas.height - radius);
+                ctx.quadraticCurveTo(canvas.width, canvas.height, canvas.width - radius, canvas.height);
+                ctx.lineTo(radius, canvas.height);
+                ctx.quadraticCurveTo(0, canvas.height, 0, canvas.height - radius);
+                ctx.lineTo(0, radius);
+                ctx.quadraticCurveTo(0, 0, radius, 0);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // Text
+            ctx.font = font;
+            ctx.fillStyle = textColor;
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, pad, canvas.height / 2);
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.needsUpdate = true;
+
+            const spriteMat = new THREE.SpriteMaterial({
+                map: texture,
+                transparent: true,
+                depthTest: false,   // luôn hiển thị trên mọi thứ
+                sizeAttenuation: true,
+            });
+            const sprite = new THREE.Sprite(spriteMat);
+
+            // Scale sprite: chiều rộng tỉ lệ với canvas aspect
+            const aspect = canvas.width / canvas.height;
+            // fontSize là "kích thước mm trong scene" → dùng trực tiếp
+            sprite.scale.set(fontSize * aspect, fontSize, 1);
+            sprite.name = "label_sprite";
+
+            return sprite;
+        }
+
+        // Đọc settings hiện tại từ UI
+        function getLabelSettings() {
+            return {
+                fontSize:    parseInt(document.getElementById('label-size').value) || 28,
+                textColor:   document.getElementById('label-color').value,
+                bgColor:     document.getElementById('label-bg').value,
+                transparent: document.getElementById('label-bg-transparent').checked,
+                visible:     document.getElementById('toggle-labels').checked,
+            };
+        }
+
+        // Gắn label vào fileGroup, cách mép phải bounding box 5mm, giữa trục Y
+        function attachLabel(fileId) {
+            const reg = fileRegistry[fileId];
+            if (!reg) return;
+
+            // Xóa label cũ nếu có
+            const old = reg.group.getObjectByName('label_sprite');
+            if (old) {
+                reg.group.remove(old);
+                if (old.material.map) old.material.map.dispose();
+                old.material.dispose();
+            }
+
+            const s = getLabelSettings();
+            const sprite = makeLabelSprite(reg.name, s.fontSize, s.textColor, s.bgColor, s.transparent);
+            sprite.visible = s.visible;
+
+            // Tính vị trí: lấy bounding box trong local space của fileGroup
+            reg.group.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(reg.group);
+            // Chuyển về local space
+            const worldToLocal = reg.group.matrixWorld.clone().invert();
+            box.applyMatrix4(worldToLocal);
+
+            // Đặt label: x = maxX + 5mm, y = giữa Y, z = giữa Z
+            const x = box.max.x + 5;
+            const y = (box.min.y + box.max.y) / 2;
+            const z = (box.min.z + box.max.z) / 2;
+            sprite.position.set(x, y, z);
+
+            reg.group.add(sprite);
+            reg.labelSprite = sprite;
+        }
+
+        // Refresh tất cả labels (khi đổi font/màu)
+        function refreshAllLabels() {
+            Object.keys(fileRegistry).forEach(fileId => attachLabel(fileId));
+        }
+
+        // =============================================
+        // LABEL UI EVENT LISTENERS
+        // =============================================
+        document.getElementById('label-size').addEventListener('input', (e) => {
+            document.getElementById('label-size-val').textContent = e.target.value;
+            refreshAllLabels();
+        });
+        document.getElementById('label-color').addEventListener('input', refreshAllLabels);
+        document.getElementById('label-bg').addEventListener('input', refreshAllLabels);
+        document.getElementById('label-bg-transparent').addEventListener('change', refreshAllLabels);
+
+        document.getElementById('toggle-labels').addEventListener('change', (e) => {
+            const visible = e.target.checked;
+            modelGroup.traverse((child) => {
+                if (child.name === "label_sprite") child.visible = visible;
+            });
+        });
         function getMouseCoords(e) {
             const rect = renderer.domElement.getBoundingClientRect();
             mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -511,7 +682,8 @@
                     }
                     hoveredEdge = hitLine;
                     if (!selectedEdges.has(hitLine.userData.id)) {
-                        hitLine.material.color.setHex(0x10b981);
+                        // Hover: vàng cam nổi bật
+                        hitLine.material.color.setHex(0xf59e0b);
                     }
                     return;
                 }
@@ -565,10 +737,10 @@
 
             if (selectedEdges.has(id)) {
                 selectedEdges.delete(id);
-                item.line.material.color.setHex(0x334155);
+                item.line.material.color.setHex(0x475569);
             } else {
                 selectedEdges.add(id);
-                item.line.material.color.setHex(0x4f46e5);
+                item.line.material.color.setHex(0xef4444);
             }
             updateCalculation();
         }
@@ -713,7 +885,9 @@
         // =============================================
         document.getElementById('clear-btn').addEventListener('click', () => {
             selectedEdges.forEach(id => {
-                if (allEdgesMap[id]) allEdgesMap[id].line.material.color.setHex(0x334155);
+                if (allEdgesMap[id]) {
+                    allEdgesMap[id].line.material.color.setHex(0x475569);
+                }
             });
             selectedEdges.clear();
             updateCalculation();
